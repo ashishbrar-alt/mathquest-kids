@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="theme-color" content="#4f6df5"/>
+<link rel="manifest" href="manifest.json"/>
+<title>MathQuest Kids</title>
+<style>
+:root{--bg:#f5f7fb;--card:#fff;--text:#1d2433;--muted:#6b7485;--primary:#4f6df5;--border:#e5e9f1;--good:#1f9d67;--bad:#d95454}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:linear-gradient(#f7f9fd,#f3f6fb);color:var(--text)}
+.app{width:min(900px,100%);margin:auto;padding:18px}.card{background:#fff;border:1px solid var(--border);border-radius:26px;box-shadow:0 18px 45px rgba(35,50,90,.10);overflow:hidden}
+.header{padding:22px 24px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:12px;align-items:center}
+.brand{font-weight:950;font-size:1.25rem}.sub{color:var(--muted);font-size:.85rem}.profiles{display:flex;gap:8px}
+.profile{border:1px solid var(--border);background:#fff;border-radius:13px;padding:10px 14px;font-weight:850;cursor:pointer}.profile.active{background:#eef2ff;border-color:#b9c5fb;color:#3951d3}
+.body{padding:24px}.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px}
+select,button,input{font:inherit}select{padding:12px;border-radius:12px;border:1px solid var(--border);background:#fff}
+.voicebox{border:1px solid var(--border);background:#fafbfe;border-radius:16px;padding:14px;margin-bottom:16px}
+.voice-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.btn{border:0;border-radius:12px;padding:11px 14px;font-weight:900;cursor:pointer}.primary{background:var(--primary);color:#fff}.secondary{background:#eef1f6;color:#3f485a}.voice{background:#eaf8f1;color:#17784e;border:1px solid #bee7d2}.danger{background:#fff0f0;color:#b34343}
+.status{font-size:.88rem;color:var(--muted);margin-top:8px}.question{text-align:center;font-size:clamp(3.5rem,12vw,6.4rem);font-weight:950;letter-spacing:-.05em;margin:28px 0 18px}
+.answer-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}input{width:min(260px,75vw);font-size:2rem;text-align:center;padding:12px;border:2px solid var(--border);border-radius:15px}
+.feedback{text-align:center;min-height:34px;margin-top:14px;font-weight:850}.good{color:var(--good)}.bad{color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:20px}.stat{background:#f8faff;border:1px solid var(--border);border-radius:14px;padding:11px;text-align:center}.stat b{display:block;font-size:1.15rem}.stat span{font-size:.75rem;color:var(--muted)}
+.note{margin-top:16px;padding:12px 14px;background:#fff8e6;border:1px solid #f0dfaa;border-radius:14px;color:#6d5718;font-size:.86rem;line-height:1.45}
+@media(max-width:560px){.header{align-items:flex-start;flex-direction:column}.controls{grid-template-columns:1fr}.stats{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="card">
+  <div class="header">
+    <div><div class="brand">MathQuest Kids</div><div class="sub">Hands-free math practice</div></div>
+    <div class="profiles">
+      <button class="profile active" data-name="Ariya">Ariya • Grade 3</button>
+      <button class="profile" data-name="Avreen">Avreen • Grade 4</button>
+    </div>
+  </div>
+
+  <div class="body">
+    <div class="controls">
+      <select id="grade">
+        <option value="3">Grade 3</option><option value="4">Grade 4</option><option value="5">Grade 5</option>
+        <option value="6">Grade 6</option><option value="7">Grade 7+</option>
+      </select>
+      <select id="length"><option value="10">10 questions</option><option value="20" selected>20 questions</option><option value="30">30 questions</option></select>
+    </div>
+
+    <div class="voicebox">
+      <div class="voice-row">
+        <button class="btn voice" id="handsFree">🎤 Start Hands-Free Voice</button>
+        <button class="btn secondary" id="readBtn">🔊 Read Question</button>
+        <button class="btn danger" id="stopBtn">Stop Voice</button>
+      </div>
+      <div class="status" id="voiceStatus">Voice mode is off.</div>
+    </div>
+
+    <div class="question" id="question">6 × 4</div>
+
+    <div class="answer-row">
+      <input id="answer" inputmode="decimal" placeholder="Answer"/>
+      <button class="btn primary" id="checkBtn">Check</button>
+      <button class="btn secondary" id="skipBtn">Skip</button>
+    </div>
+
+    <div class="feedback" id="feedback"></div>
+
+    <div class="stats">
+      <div class="stat"><b id="correct">0</b><span>Correct</span></div>
+      <div class="stat"><b id="missed">0</b><span>Missed</span></div>
+      <div class="stat"><b id="streak">0</b><span>Streak</span></div>
+      <div class="stat"><b id="count">1 / 20</b><span>Question</span></div>
+    </div>
+
+    <div class="note">
+      For microphone answering, open this app from an <b>HTTPS website</b> in Chrome and allow microphone permission. Voice recognition may not work when the file is opened directly from Downloads.
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+let child="Ariya", total=20, idx=0, good=0, bad=0, streak=0, q=null;
+let handsFree=false, recognition=null, speaking=false;
+
+function rand(a,b){return Math.floor(Math.random()*(b-a+1))+a}
+function pick(a){return a[Math.floor(Math.random()*a.length)]}
+function currentGrade(){return +$("grade").value}
+
+function makeQ(){
+  const g=currentGrade(); let a,b,type;
+  if(g===3){
+    type=pick(["mul","mul","div"]);
+    a=rand(2,10); b=rand(2,10);
+  }else{
+    type=pick(["mul","div","multi"]);
+    a=rand(3,12); b=rand(3,12);
+  }
+  if(type==="mul") return {text:`${a} × ${b}`,answer:a*b,speak:`What is ${a} times ${b}?`};
+  if(type==="div") return {text:`${a*b} ÷ ${a}`,answer:b,speak:`What is ${a*b} divided by ${a}?`};
+  const big=rand(12,g===4?49:99), small=rand(3,12);
+  return {text:`${big} × ${small}`,answer:big*small,speak:`What is ${big} times ${small}?`};
+}
+
+function showQ(autoSpeak=false){
+  if(idx>=total){finish();return}
+  q=makeQ();$("question").textContent=q.text;$("answer").value="";$("feedback").textContent="";
+  $("count").textContent=`${idx+1} / ${total}`;
+  if(autoSpeak) setTimeout(()=>speakQuestion(true),250);
+}
+
+function updateStats(){$("correct").textContent=good;$("missed").textContent=bad;$("streak").textContent=streak}
+
+function gradeAnswer(value, fromVoice=false){
+  if(value===""||value===null||Number.isNaN(Number(value))) return;
+  if(Math.abs(Number(value)-q.answer)<.001){
+    good++;streak++;$("feedback").textContent="Correct!";$("feedback").className="feedback good";
+    speakFeedback("Correct!", true);
+  }else{
+    bad++;streak=0;$("feedback").textContent=`The answer is ${q.answer}.`;$("feedback").className="feedback bad";
+    speakFeedback(`The answer is ${q.answer}.`, true);
+  }
+  idx++;updateStats();
+}
+
+function speakFeedback(text, continueFlow){
+  if(!("speechSynthesis" in window)){if(continueFlow) nextAfterSpeech();return}
+  speechSynthesis.cancel(); speaking=true;
+  const u=new SpeechSynthesisUtterance(text);u.rate=.95;
+  u.onend=()=>{speaking=false;if(continueFlow) nextAfterSpeech()};
+  speechSynthesis.speak(u);
+}
+
+function nextAfterSpeech(){
+  if(idx>=total){finish();return}
+  showQ(false);
+  setTimeout(()=>speakQuestion(handsFree),250);
+}
+
+function speakQuestion(startListening=false){
+  if(!q)return;
+  if(!("speechSynthesis" in window)){if(startListening) beginListen();return}
+  speechSynthesis.cancel(); speaking=true;
+  const u=new SpeechSynthesisUtterance(q.speak);u.rate=.9;
+  u.onend=()=>{speaking=false;if(startListening&&handsFree)setTimeout(beginListen,250)};
+  speechSynthesis.speak(u);
+}
+
+function finish(){
+  handsFree=false;
+  if(recognition){try{recognition.stop()}catch(e){}}
+  $("question").textContent="Great work!";
+  $("voiceStatus").textContent=`Session finished. ${good} correct out of ${total}.`;
+  speakFeedback(`Great work. You got ${good} out of ${total} correct.`,false);
+}
+
+function parseSpokenNumber(text){
+  text=text.toLowerCase().trim().replace(/,/g,"");
+  const numeric=text.match(/-?\d+(\.\d+)?/);
+  if(numeric) return Number(numeric[0]);
+
+  const small={zero:0,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20,thirty:30,forty:40,fifty:50,sixty:60,seventy:70,eighty:80,ninety:90};
+  const words=text.replace(/[^a-z\s-]/g," ").split(/[\s-]+/).filter(Boolean);
+  let total=0,current=0,found=false;
+  for(const w of words){
+    if(w in small){current+=small[w];found=true}
+    else if(w==="hundred"){current=(current||1)*100;found=true}
+    else if(w==="thousand"){total+=(current||1)*1000;current=0;found=true}
+  }
+  return found?total+current:NaN;
+}
+
+function setupRecognition(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){
+    $("voiceStatus").textContent="Voice recognition is not supported in this browser. Use Chrome on Android.";
+    return false;
+  }
+  recognition=new SR();
+  recognition.lang="en-US";
+  recognition.interimResults=false;
+  recognition.continuous=false;
+  recognition.maxAlternatives=1;
+
+  recognition.onstart=()=>{$("voiceStatus").textContent="Listening… say only the answer."};
+  recognition.onresult=e=>{
+    const heard=e.results[0][0].transcript;
+    const num=parseSpokenNumber(heard);
+    $("voiceStatus").textContent=`Heard: "${heard}"`;
+    if(Number.isNaN(num)){
+      $("feedback").textContent=`I heard "${heard}". Try saying only the number.`;
+      $("feedback").className="feedback bad";
+      if(handsFree)setTimeout(beginListen,800);
+      return;
+    }
+    $("answer").value=num;
+    gradeAnswer(num,true);
+  };
+  recognition.onerror=e=>{
+    $("voiceStatus").textContent=`Microphone issue: ${e.error}.`;
+    if(handsFree && e.error!=="not-allowed") setTimeout(beginListen,900);
+  };
+  recognition.onend=()=>{
+    if(handsFree && !speaking && idx<total && document.visibilityState==="visible"){
+      // no auto-restart here unless no result path handled it
+    }
+  };
+  return true;
+}
+
+function beginListen(){
+  if(!handsFree||speaking||idx>=total)return;
+  if(!recognition && !setupRecognition())return;
+  try{recognition.start()}catch(e){
+    setTimeout(()=>{try{recognition.start()}catch(_){}},500)
+  }
+}
+
+$("handsFree").onclick=()=>{
+  handsFree=true;
+  if(!recognition && !setupRecognition())return;
+  $("voiceStatus").textContent="Hands-free mode starting…";
+  speakQuestion(true);
+};
+
+$("stopBtn").onclick=()=>{
+  handsFree=false;
+  if(recognition){try{recognition.stop()}catch(e){}}
+  speechSynthesis.cancel();
+  $("voiceStatus").textContent="Voice mode is off.";
+};
+
+$("readBtn").onclick=()=>speakQuestion(false);
+$("checkBtn").onclick=()=>gradeAnswer($("answer").value,false);
+$("skipBtn").onclick=()=>{bad++;streak=0;$("feedback").textContent=`Answer: ${q.answer}`;$("feedback").className="feedback bad";idx++;updateStats();setTimeout(()=>showQ(handsFree),650)};
+$("answer").addEventListener("keydown",e=>{if(e.key==="Enter")gradeAnswer($("answer").value,false)});
+$("length").onchange=()=>{total=+$("length").value;idx=0;good=0;bad=0;streak=0;updateStats();showQ(false)};
+$("grade").onchange=()=>{idx=0;good=0;bad=0;streak=0;updateStats();showQ(false)};
+
+document.querySelectorAll(".profile").forEach(btn=>btn.onclick=()=>{
+  child=btn.dataset.name;
+  document.querySelectorAll(".profile").forEach(b=>b.classList.remove("active"));
+  btn.classList.add("active");
+  $("grade").value=child==="Ariya"?"3":"4";
+  idx=0;good=0;bad=0;streak=0;updateStats();showQ(false);
+});
+
+total=+$("length").value;
+$("grade").value="3";
+showQ(false);
+
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+</script>
+</body>
+</html>
